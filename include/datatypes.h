@@ -6,8 +6,6 @@
 
 #include "utils.h"
 
-typedef double matrix[3][3];
-
 typedef struct ParamBag
 {
     // Simulation variables
@@ -25,32 +23,29 @@ typedef struct ParamBag
     int NZ;  
 
     // Initial denities
-    double rho_0_a;
-    double rho_0_p;
+    double rho_0_RED;
+    double rho_0_BLUE;
+    
+    // Equations of state
+    double cs2_BLUE;
 
-    // Dynamic viscosities
-    double eta_a;
-    double eta_p;
+    // Kinematic viscosities
+    double mu_RED;
+    double mu_BLUE;
 
-    double kappa;
-    double a;
-    double gamma;
+    // Color gradient
+    double sigma;
+    double beta;
 
-    double S_nem;
-    double C;
-    double K_LC;
-    double lambda;
-    double zeta;
-    double Gamma_Q;
+    // Gravity
+    double gx;
+    double gy;
+    double gz;
 
-    double Fx_ext_a;
-    double Fy_ext_a;
-    double Fz_ext_a;
-    double Fx_ext_p;
-    double Fy_ext_p;
-    double Fz_ext_p;
-
-    int N_active_substeps;
+    // External forces
+    double Fx_ext;
+    double Fy_ext;
+    double Fz_ext;
 
     // MPI
     int number_of_processes; 
@@ -86,11 +81,11 @@ typedef struct ParamBag
 
 typedef struct DistributionBag
 {
-    double *f1_a;
-    double *f2_a;
+    double *f1_RED;
+    double *f2_RED;
 
-    double *f1_p;
-    double *f2_p;
+    double *f1_BLUE;
+    double *f2_BLUE;
 
     // Distribution buffers
     double *send_buffer_x;
@@ -106,39 +101,36 @@ typedef struct FieldBag
     // Densities and composition
     double *rho;
     double *phi;
-    double *rho_a;
-    double *rho_p;
+    double *rho_RED;
+    double *rho_BLUE;
+    double *pressure;
 
     // Velocities
     double *u;
     double *v;
     double *w;
-    double *u_a;
-    double *v_a;
-    double *w_a;
-    double *u_p;
-    double *v_p;
-    double *w_p;
 
     // Forces
-    double *Fx_a;
-    double *Fy_a;
-    double *Fz_a;
-    double *Fx_p;
-    double *Fy_p;
-    double *Fz_p;
+    double *Fx;
+    double *Fy;
+    double *Fz;
 
-    double *Fx_nem;
-    double *Fy_nem;
-    double *Fz_nem;
+    // Color-Gradient
+    double *G_norm;
+    double *Gx;
+    double *Gy;
+    double *Gz;
+    double *nx;
+    double *ny;
+    double *nz;
 
-    double *dx_rho;
-    double *dy_rho;
-    double *dz_rho;
-
-    // Chemical potentials
-    double *mu_a;
-    double *mu_p;
+    // Wen's correction
+    double *qx;
+    double *qy;
+    double *qz;
+    double *Qx;
+    double *Qy;
+    double *Qz;
 
     // Scalar buffers
     double *send_buffer_x;
@@ -159,29 +151,6 @@ typedef struct Stencil
     double *wp;
     int *p_bounceback;
 } Stencil;
-
-typedef struct MatrixBag
-{
-    matrix *Q;
-    matrix *Q_new;
-    matrix *H;
-    matrix *sigma_nem;
-    matrix *nabla_u;
-    matrix *E;
-    matrix *Omega;
-
-    matrix *dx_Q;
-    matrix *dy_Q;
-    matrix *dz_Q;
-
-    // Matrix buffers
-    matrix *send_buffer_x;
-    matrix *recv_buffer_x;
-    matrix *send_buffer_y;
-    matrix *recv_buffer_y;
-    matrix *send_buffer_z;
-    matrix *recv_buffer_z;
-} MatrixBag;
 
 typedef struct SimulationBag
 {

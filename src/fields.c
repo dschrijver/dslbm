@@ -3,99 +3,22 @@
 
 #include "../include/datatypes.h"
 #include "../include/communicate.h"
-#include "../include/matrix.h"
 #include "../definitions.h"
 
-void compute_gradient(double *input, double *output_x, double *output_y, double *output_z, SimulationBag *sim)
+double compute_phi(double rho_RED, double rho_BLUE, ParamBag *params)
 {
-    UNPACK_BAGS
-    UNPACK_GRID
-    UNPACK_STENCIL
-
-    FOR_DOMAIN
-    {
-        const int idx0 = INDEX(i, j, k);
-
-        double gradient_x_i = 0.0;
-        double gradient_y_i = 0.0;
-        double gradient_z_i = 0.0;
-        for (int p = 0; p < NP; p++)
-        {
-            // TODO: boundary conditions
-            const double input_local = input[INDEX(i + cx[p], j + cy[p], k + cz[p])];
-
-            gradient_x_i += wp[p] * input_local * (double)cx[p];
-            gradient_y_i += wp[p] * input_local * (double)cy[p];
-            gradient_z_i += wp[p] * input_local * (double)cz[p];
-        }
-        output_x[idx0] = 3.0 * gradient_x_i;
-        output_y[idx0] = 3.0 * gradient_y_i;
-        output_z[idx0] = 3.0 * gradient_z_i;
-    }
+    (void)params;
+    return (rho_RED - rho_BLUE) / (rho_RED + rho_BLUE);
 }
 
-void compute_laplacian(double *input, double *output, SimulationBag *sim)
+double compute_pressure(double rho_RED, double rho_BLUE, double phi, ParamBag *params)
 {
-    UNPACK_BAGS
-    UNPACK_GRID
-    UNPACK_STENCIL
+    (void)phi;
 
-    FOR_DOMAIN
-    {
-        const int idx0 = INDEX(i, j, k);
+    PARAM(cs2_BLUE)
 
-        double laplacian_i = 0.0;
-        for (int p = 0; p < NP; p++)
-        {
-            // TODO: boundary conditions
-            const double input_local = input[INDEX(i + cx[p], j + cy[p], k + cz[p])];
-
-            laplacian_i += wp[p] * input_local;
-        }
-        output[idx0] = 6.0 * (laplacian_i - input[idx0]);
-    }
-}
-
-void compute_chemical_potentials(SimulationBag *sim)
-{
-    UNPACK_BAGS
-    UNPACK_GRID
-
-    READ_FIELD(phi)
-    READ_FIELD(rho)
-
-    WRITE_FIELD(mu_a)
-    WRITE_FIELD(mu_p)
-
-    matrix *Q = matrices->Q;
-
-    PARAM(kappa)
-    PARAM(C)
-    PARAM(S_nem)
-
-#ifdef   DIM_2D
-    const double d = 2.0;
-#else // DIM_3D
-    const double d = 3.0;
-#endif
-
-    compute_laplacian(fields->phi, fields->mu_a, sim);
-
-    FOR_DOMAIN
-    {
-        const int idx0 = INDEX(i, j, k);
-        const double rho_i = rho[idx0];
-        const double phi_i = phi[idx0];
-
-        const double term = phi_i - 0.5;
-        const double contraction = matcontraction(Q[idx0], Q[idx0]);
-
-        const double mu_rho_i = 1.0/3.0*(log(rho_i) + 1.0) + params->a*term*term;
-        const double mu_phi_i = 2.0*params->a*rho_i*term + C*S_nem*S_nem*(S_nem*S_nem*phi_i - (d-1)/d*contraction) - kappa*mu_a[idx0]; // mu_a contains laplacian
-
-        mu_a[idx0] = mu_rho_i + (1.0 - phi_i)/rho_i*mu_phi_i;
-        mu_p[idx0] = mu_rho_i - phi_i/rho_i*mu_phi_i;
-    }
+    // TODO: different eos 
+    return rho_RED/3.0 + cs2_BLUE*rho_BLUE;
 }
 
 void extract_moments(SimulationBag *sim)
@@ -104,129 +27,86 @@ void extract_moments(SimulationBag *sim)
     UNPACK_GRID
     UNPACK_STENCIL
 
-    READ_DIST(f1_a)
-    READ_DIST(f1_p)
+    READ_DIST(f1_RED)
+    READ_DIST(f1_BLUE)
 
     WRITE_FIELD(rho)
+    WRITE_FIELD(rho_RED)
+    WRITE_FIELD(rho_BLUE)
+    WRITE_FIELD(u)
+    WRITE_FIELD(v)
+    WRITE_FIELD(w)
     WRITE_FIELD(phi)
-    WRITE_FIELD(rho_a)
-    WRITE_FIELD(rho_p)
-    WRITE_FIELD(u_a)
-    WRITE_FIELD(v_a)
-    WRITE_FIELD(w_a)
-    WRITE_FIELD(u_p)
-    WRITE_FIELD(v_p)
-    WRITE_FIELD(w_p)
+    WRITE_FIELD(pressure)
+
+    PARAM(rho_0_RED)
+    PARAM(rho_0_BLUE)
 
     FOR_DOMAIN
     {
-        const int idx0 = INDEX(i, j, k);
+        double rho_RED_i = 0.0;
+        double rho_BLUE_i = 0.0;
+        double u_i = 0.0;
+        double v_i = 0.0;
+        double w_i = 0.0;
 
-        double rho_a_i = 0.0;
-        double rho_p_i = 0.0;
-        double u_a_i = 0.0;
-        double v_a_i = 0.0;
-        double w_a_i = 0.0;
-        double u_p_i = 0.0;
-        double v_p_i = 0.0;
-        double w_p_i = 0.0;
-        
         for (int p = 0; p < NP; p++)
         {
-            const int idxf0 = INDEX_F(i, j, k, p);
-            const double f_a = f1_a[idxf0];
-            const double f_p = f1_p[idxf0];
+            const int idfx = INDEX_F(i, j, k, p);
 
-            rho_a_i += f_a;
-            rho_p_i += f_p;
+            const double f1_RED_i = f1_RED[idfx];
+            const double f1_BLUE_i = f1_BLUE[idfx];
+            const double f1_i = f1_RED_i + f1_BLUE_i;
 
-            u_a_i += f_a * (double)cx[p];
-            v_a_i += f_a * (double)cy[p];
-            w_a_i += f_a * (double)cz[p];
-            u_p_i += f_p * (double)cx[p];
-            v_p_i += f_p * (double)cy[p];
-            w_p_i += f_p * (double)cz[p];
+            rho_RED_i += f1_RED_i;
+            rho_BLUE_i += f1_BLUE_i;
+            u_i += f1_i * (double)cx[p];
+            v_i += f1_i * (double)cy[p];
+            w_i += f1_i * (double)cz[p];
         }
 
-        rho[idx0] = rho_a_i + rho_p_i;
-        phi[idx0] = rho_a_i / (rho_a_i + rho_p_i);
+        const int idx0 = INDEX(i, j, k);
 
-        rho_a[idx0] = rho_a_i;
-        rho_p[idx0] = rho_p_i;
+        const double rho_i = rho_RED_i + rho_BLUE_i;
+        rho[idx0] = rho_i;
+        phi[idx0] = compute_phi(rho_RED_i, rho_BLUE_i, params);
+        pressure[idx0] = compute_pressure(rho_RED_i, rho_BLUE_i, phi[idx0], params);
 
-        u_a[idx0] = u_a_i / rho_a_i;
-        v_a[idx0] = v_a_i / rho_a_i;
-        w_a[idx0] = w_a_i / rho_a_i;
-        u_p[idx0] = u_p_i / rho_p_i;
-        v_p[idx0] = v_p_i / rho_p_i;
-        w_p[idx0] = w_p_i / rho_p_i;
+        rho_RED[idx0] = rho_RED_i;
+        rho_BLUE[idx0] = rho_BLUE_i;
+
+        u[idx0] = u_i / rho_i;
+        v[idx0] = v_i / rho_i;
+        w[idx0] = w_i / rho_i;
     }
 }
 
-void compute_final_velocity(SimulationBag *sim)
+void update_final_velocity(SimulationBag *sim)
 {
     UNPACK_BAGS
     UNPACK_GRID
-
-    READ_FIELD(phi)
+    
     READ_FIELD(rho)
-    READ_FIELD(rho_a)
-    READ_FIELD(rho_p)
-    READ_FIELD(Fx_a)
-    READ_FIELD(Fy_a)
-    READ_FIELD(Fz_a)
-    READ_FIELD(Fx_p)
-    READ_FIELD(Fy_p)
-    READ_FIELD(Fz_p)
+    READ_FIELD(Fx)
+    READ_FIELD(Fy)
+    READ_FIELD(Fz)
 
-    WRITE_FIELD(u_a)
-    WRITE_FIELD(v_a)
-    WRITE_FIELD(w_a)
-    WRITE_FIELD(u_p)
-    WRITE_FIELD(v_p)
-    WRITE_FIELD(w_p)
     WRITE_FIELD(u)
     WRITE_FIELD(v)
     WRITE_FIELD(w)
 
-    // Preliminary velocity shift
     FOR_DOMAIN
     {
-        const int idx0 = INDEX(i, j, k);
+        const int idx = INDEX(i, j, k);
 
-        const double rho_i = rho[idx0];
-        const double phi_i = phi[idx0];
-        const double rho_a_i = rho_a[idx0];
-        const double rho_p_i = rho_p[idx0];
-        const double Fx_a_i = Fx_a[idx0];
-        const double Fy_a_i = Fy_a[idx0];
-        const double Fz_a_i = Fz_a[idx0];
-        const double Fx_p_i = Fx_p[idx0];
-        const double Fy_p_i = Fy_p[idx0];
-        const double Fz_p_i = Fz_p[idx0];
+        const double rho_i = rho[idx];
 
-        // Compute preliminary velociites
-        const double u_a_i = u_a[idx0] + 0.5 / rho_a_i * Fx_a_i;
-        const double v_a_i = v_a[idx0] + 0.5 / rho_a_i * Fy_a_i;
-        const double w_a_i = w_a[idx0] + 0.5 / rho_a_i * Fz_a_i;
-        const double u_p_i = u_p[idx0] + 0.5 / rho_p_i * Fx_p_i;
-        const double v_p_i = v_p[idx0] + 0.5 / rho_p_i * Fy_p_i;
-        const double w_p_i = w_p[idx0] + 0.5 / rho_p_i * Fz_p_i;
+        const double Fx_i = Fx[idx];
+        const double Fy_i = Fy[idx];
+        const double Fz_i = Fz[idx];
 
-        const double A = params->gamma * phi_i * (1.0 - phi_i);
-        const double B = 0.5 / rho_a_i * A;
-        const double C = 0.5 / rho_p_i * A;
-        const double D = 1.0 / (1.0 + B + C);
-
-        u_a[idx0] = D * ((1.0 + C)*u_a_i + B*u_p_i);
-        v_a[idx0] = D * ((1.0 + C)*v_a_i + B*v_p_i);
-        w_a[idx0] = D * ((1.0 + C)*w_a_i + B*w_p_i);
-        u_p[idx0] = D * (C*u_a_i + (1.0 + B)*u_p_i);
-        v_p[idx0] = D * (C*v_a_i + (1.0 + B)*v_p_i);
-        w_p[idx0] = D * (C*w_a_i + (1.0 + B)*w_p_i);
-
-        u[idx0] = 1.0/rho_i * (rho_a_i*u_a_i + rho_p_i*u_p_i);
-        v[idx0] = 1.0/rho_i * (rho_a_i*v_a_i + rho_p_i*v_p_i);
-        w[idx0] = 1.0/rho_i * (rho_a_i*w_a_i + rho_p_i*w_p_i);
+        u[idx] += 0.5 * Fx_i / rho_i;
+        v[idx] += 0.5 * Fy_i / rho_i;
+        w[idx] += 0.5 * Fz_i / rho_i;
     }
 }

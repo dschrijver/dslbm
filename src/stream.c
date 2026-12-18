@@ -7,22 +7,22 @@ void stream_distributions(SimulationBag *sim)
     UNPACK_GRID
     UNPACK_STENCIL
 
-    READ_DIST(f2_a)
-    READ_DIST(f2_p)
+    READ_DIST(f2_RED)
+    READ_DIST(f2_BLUE)
 
-    WRITE_DIST(f1_a)
-    WRITE_DIST(f1_p)
+    WRITE_DIST(f1_RED)
+    WRITE_DIST(f1_BLUE)
 
     FOR_DOMAIN
     {
         for (int p = 0; p < NP; p++)
         {
-            int ic = i - cx[p];
-            int jc = j - cy[p];
-            int kc = k - cz[p];
+            const int ic = i - cx[p];
+            const int jc = j - cy[p];
+            const int kc = k - cz[p];
 
-            f1_a[INDEX_F(i, j, k, p)] = f2_a[INDEX_F(ic, jc, kc, p)];
-            f1_p[INDEX_F(i, j, k, p)] = f2_p[INDEX_F(ic, jc, kc, p)];
+            f1_RED[INDEX_F(i, j, k, p)] = f2_RED[INDEX_F(ic, jc, kc, p)];
+            f1_BLUE[INDEX_F(i, j, k, p)] = f2_BLUE[INDEX_F(ic, jc, kc, p)];
         }
     }
 }

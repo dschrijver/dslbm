@@ -1,12 +1,13 @@
 #include <mpi.h>
 #include <hdf5.h>
-#include <stdlib.h>
 #include <time.h>
 #include <math.h>
+#include <string.h>
 
 #include "../include/datatypes.h"
 #include "../definitions.h"
 #include "../include/collide.h"
+#include "../include/fields.h"
 
 void dims_create(int dims[3], ParamBag *params)
 {
@@ -109,11 +110,6 @@ void initialize_MPI(ParamBag *params)
     params->NX_proc = params->i_end - params->i_start;
     params->NY_proc = params->j_end - params->j_start;
     params->NZ_proc = params->k_end - params->k_start;
-
-    MPI_Type_contiguous(9, MPI_DOUBLE, &params->MPI_MATRIX);
-    MPI_Type_commit(&params->MPI_MATRIX);
-
-    srand(params->process_rank);
 }
 
 void initialize_HDF5(ParamBag *params)
@@ -150,73 +146,32 @@ void initialize_fields(SimulationBag *sim)
 
     WRITE_FIELD(rho)
     WRITE_FIELD(phi)
-    WRITE_FIELD(rho_a)
-    WRITE_FIELD(rho_p)
+    WRITE_FIELD(rho_RED)
+    WRITE_FIELD(rho_BLUE)
+    WRITE_FIELD(pressure)
     WRITE_FIELD(u)
     WRITE_FIELD(v)
     WRITE_FIELD(w)
-    WRITE_FIELD(u_a)
-    WRITE_FIELD(v_a)
-    WRITE_FIELD(w_a)
-    WRITE_FIELD(u_p)
-    WRITE_FIELD(v_p)
-    WRITE_FIELD(w_p)
-    matrix * restrict const Q = matrices->Q;
 
-    PARAM(rho_0_a)
-    PARAM(rho_0_p)
-
-#ifdef   DIM_2D
-    const double d = 2.0;
-#else // DIM_3D
-    const double d = 3.0;
-#endif
+    PARAM(rho_0_RED)
+    PARAM(rho_0_BLUE)
 
     FOR_DOMAIN
     {
         const int idx0 = INDEX(i, j, k);
 
 #ifdef INI_FLUID_1
-        rho_a[idx0] = rho_0_a;
-        rho_p[idx0] = rho_0_p;
+        rho_RED[idx0] = rho_0_RED;
+        rho_BLUE[idx0] = 0.0;
 
         u[idx0] = 0.0;
         v[idx0] = 0.0;
         w[idx0] = 0.0;
-
-#ifdef INI_ACTIVE_1
-        const double phi_i = rho_0_a / (rho_0_a + rho_0_p);
-
-        double x = (double)rand() / ((double)RAND_MAX + 1.0);
-        const double phi_n = x*2.0*DS_PI;
-#ifdef   DIM_3D
-        x = (double)rand() / ((double)RAND_MAX + 1.0);
-        const double theta_n = x*0.5*DS_PI;
-        double n[3] = {sin(theta_n)*cos(phi_n), sin(theta_n)*sin(phi_n), cos(theta_n)};
-#else // DIM_2D
-        double n[3] = {cos(phi_n), sin(phi_n), 0.0};
-#endif
 #endif
 
-        for (int a = 0; a < 3; a++)
-        {
-            for (int b = 0; b < 3; b++)
-            {
-                const double S = params->S_nem * sqrt(phi_i);
-                Q[idx0][a][b] = d/(d-1.0) * S * (n[a]*n[b] - delta(a, b)/d);
-            }
-        }
-#endif
-
-        rho[idx0] = rho_a[idx0] + rho_p[idx0];
-        phi[idx0] = rho_a[idx0] / rho[idx0];
-
-        u_a[idx0] = u[idx0];
-        v_a[idx0] = v[idx0];
-        w_a[idx0] = w[idx0];
-        u_p[idx0] = u[idx0];
-        v_p[idx0] = v[idx0];
-        w_p[idx0] = w[idx0];
+        rho[idx0] = rho_RED[idx0] + rho_BLUE[idx0];
+        phi[idx0] = compute_phi(rho_RED[idx0], rho_BLUE[idx0], params);
+        pressure[idx0] = compute_pressure(rho_RED[idx0], rho_BLUE[idx0], phi[idx0], params);
     }
 }
 
@@ -226,46 +181,41 @@ void initialize_distributions(SimulationBag *sim)
     UNPACK_GRID
     UNPACK_STENCIL
 
-    READ_FIELD(rho_a)
-    READ_FIELD(rho_p)
-    READ_FIELD(u_a)
-    READ_FIELD(v_a)
-    READ_FIELD(w_a)
-    READ_FIELD(u_p)
-    READ_FIELD(v_p)
-    READ_FIELD(w_p)
-    READ_FIELD(Fx_a)
-    READ_FIELD(Fy_a)
-    READ_FIELD(Fz_a)
-    READ_FIELD(Fx_p)
-    READ_FIELD(Fy_p)
-    READ_FIELD(Fz_p)
+    READ_FIELD(rho)
+    READ_FIELD(rho_RED)
+    READ_FIELD(rho_BLUE)
+    READ_FIELD(pressure)
+    READ_FIELD(u)
+    READ_FIELD(v)
+    READ_FIELD(w)
+    READ_FIELD(Fx)
+    READ_FIELD(Fy)
+    READ_FIELD(Fz)
 
-    WRITE_DIST(f1_a)
-    WRITE_DIST(f1_p)
+    WRITE_DIST(f1_RED)
+    WRITE_DIST(f1_BLUE)
 
     FOR_DOMAIN
     {
         const int idx0 = INDEX(i, j, k);
 
-        const double rho_a_i = rho_a[idx0];
-        const double rho_p_i = rho_p[idx0];
+        const double rho_i = rho[idx0];
+        const double rho_RED_i = rho_RED[idx0];
+        const double rho_BLUE_i = rho_BLUE[idx0];
+        const double pressure_i = pressure[idx0];
+        const double u_i = u[idx0] - 0.5 * Fx[idx0] / rho_i;
+        const double v_i = v[idx0] - 0.5 * Fy[idx0] / rho_i;
+        const double w_i = w[idx0] - 0.5 * Fz[idx0] / rho_i;
 
-        const double Fx_a_i = Fx_a[idx0];
-        const double Fy_a_i = Fy_a[idx0];
-        const double Fz_a_i = Fz_a[idx0];
-        const double Fx_p_i = Fx_p[idx0];
-        const double Fy_p_i = Fy_p[idx0];
-        const double Fz_p_i = Fz_p[idx0];
+        compute_equilibrium(rho_i, u_i, v_i, w_i, pressure_i, &f1_RED[INDEX_F(i, j, k, 0)], sim);
+        memcpy(&f1_BLUE[INDEX_F(i, j, k, 0)], &f1_RED[INDEX_F(i, j, k, 0)], NP * sizeof(double));
 
-        const double u_a_i = u_a[idx0] - 0.5 / rho_a_i * Fx_a_i;
-        const double v_a_i = v_a[idx0] - 0.5 / rho_a_i * Fy_a_i;
-        const double w_a_i = w_a[idx0] - 0.5 / rho_a_i * Fz_a_i;
-        const double u_p_i = u_p[idx0] - 0.5 / rho_p_i * Fx_p_i;
-        const double v_p_i = v_p[idx0] - 0.5 / rho_p_i * Fy_p_i;
-        const double w_p_i = w_p[idx0] - 0.5 / rho_p_i * Fz_p_i;
+        for (int p = 0; p < NP; p++)
+        {
+            const int idxf = INDEX_F(i, j, k, p);
 
-        compute_equilibrium(rho_a_i, u_a_i, v_a_i, w_a_i, &f1_a[INDEX_F(i, j, k, 0)], sim);
-        compute_equilibrium(rho_p_i, u_p_i, v_p_i, w_p_i, &f1_p[INDEX_F(i, j, k, 0)], sim);
+            f1_RED[idxf] *= rho_RED_i / rho_i;
+            f1_BLUE[idxf] *= rho_BLUE_i / rho_i;
+        }
     }
 }

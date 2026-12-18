@@ -3,10 +3,9 @@
 
 #include "datatypes.h"
 
-void compute_gradient(double *input, double *output_x, double *output_y, double *output_z, SimulationBag *sim);
-void compute_laplacian(double *input, double *output, SimulationBag *sim);
-void compute_chemical_potentials(SimulationBag *sim);
+double compute_phi(double rho_RED, double rho_BLUE, ParamBag *params);
+double compute_pressure(double rho_RED, double rho_BLUE, double phi, ParamBag *params);
 void extract_moments(SimulationBag *sim);
-void compute_final_velocity(SimulationBag *sim);
+void update_final_velocity(SimulationBag *sim);
 
 #endif

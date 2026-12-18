@@ -6,7 +6,7 @@ H5_LIB_DIR = $(shell pwd)/hdf5/lib
 CC = mpicc
 
 OPT_FLAGS = -std=c11 -O3
-DEBUG_FLAGS = -Wall -Wextra
+DEBUG_FLAGS = -Wall -Wextra -Wno-discarded-qualifiers
 
 LIB_FLAGS = -I$(H5_INC_DIR) -L$(H5_LIB_DIR) -lhdf5 -lm
 

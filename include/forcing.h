@@ -3,7 +3,9 @@
 
 #include "datatypes.h"
 
-void compute_preliminary_forces(SimulationBag *sim);
-void compute_final_forces(SimulationBag *sim);
+void zero_force(SimulationBag *sim);
+void gravity_forces(SimulationBag *sim);
+void external_forces(SimulationBag *sim);
+void compute_continuum_surface_force(SimulationBag *sim);
 
 #endif

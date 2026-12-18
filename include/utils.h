@@ -61,8 +61,7 @@ inline int min(int x, int y)
     DistributionBag * const dists = sim->dists; \
     FieldBag * const fields = sim->fields; \
     Stencil * const stencil = sim->stencil; \
-    MatrixBag * const matrices = sim->matrices; \
-    (void)params; (void)dists; (void)fields; (void)stencil; (void)matrices;
+    (void)params; (void)dists; (void)fields; (void)stencil;
 
 #define UNPACK_STENCIL \
     const int NP = stencil->NP; \
@@ -92,8 +91,6 @@ inline int min(int x, int y)
 #define WRITE_DIST(name) double * restrict const name = dists->name;(void)name;
 #define READ_FIELD(name) const double * restrict const name = fields->name;(void)name;
 #define WRITE_FIELD(name) double * restrict const name = fields->name;(void)name;
-#define READ_MATRIX(name) const matrix * restrict const name = matrices->name;(void)name;
-#define WRITE_MATRIX(name) matrix * restrict const name = matrices->name;(void)name;
 #define PARAM(name) const double name = params->name;(void)name;
 
 #define TIME(name, functions)                                        \

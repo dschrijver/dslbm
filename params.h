@@ -6,40 +6,37 @@
 static inline void set_params(ParamBag *params)
 {
     // General parameters
-    params->NTIME = 20000;
-    params->NSTORE = 40;
-    params->NLOG = 5;
-    params->NX = 200;
-    params->NY = 200;
-    params->NZ = 1;
+    params->NTIME = 6000; 
+    params->NSTORE = 60; 
+    params->NLOG = 6; 
+    params->NX = 1;    
+    params->NY = 33;  
+    params->NZ = 1;  
 
     // Initial denities
-    params->rho_0_a = 20.0;
-    params->rho_0_p = 20.0;
+    params->rho_0_RED = 1.0;
+    params->rho_0_BLUE = 1.0;
+    
+    // Equations of state
+    params->cs2_BLUE = 1.0/3.0;
 
     // Kinematic viscosities
-    params->eta_a = 10.0 / 3.0;
-    params->eta_p = 10.0 / 3.0;
+    params->mu_RED = 0.1;
+    params->mu_BLUE = 0.1;
 
-    params->kappa = 5.0;
-    params->a = 0.0025;
-    params->gamma = 4.0;
+    // Color gradient
+    params->sigma = 0.0;
+    params->beta = 0.0;
 
-    params->S_nem = 1.0;
-    params->C = 0.1;
-    params->K_LC = 0.15;
-    params->lambda = 0.0;
-    params->zeta = 0.1;
-    params->Gamma_Q = 0.1;
+    // Gravity
+    params->gx = 0.0;
+    params->gy = 0.0;
+    params->gz = 0.0;
 
-    params->Fx_ext_a = 0.0;
-    params->Fy_ext_a = 0.0;
-    params->Fz_ext_a = 0.0;
-    params->Fx_ext_p = 0.0;
-    params->Fy_ext_p = 0.0;
-    params->Fz_ext_p = 0.0;
-
-    params->N_active_substeps = 5;
+    // External forces
+    params->Fx_ext = 1e-5;
+    params->Fy_ext = 0.0;
+    params->Fz_ext = 0.0;
 }
 
 #endif

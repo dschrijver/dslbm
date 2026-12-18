@@ -12,7 +12,6 @@
 #include "include/collide.h"
 #include "include/stream.h"
 #include "include/communicate.h"
-#include "include/active.h"
 #include "include/bc.h"
 #include "definitions.h"
 
@@ -25,23 +24,17 @@ int main(int argc, char **argv)
     FieldBag *fields;
     ParamBag *params;
     Stencil *stencil;
-    MatrixBag *matrices;
 
-    allocate_bags(&sim, &dists, &fields, &params, &stencil, &matrices);
+    allocate_bags(&sim, &dists, &fields, &params, &stencil);
 
     set_params(params);
 
     initialize_MPI(params);
-
     initialize_HDF5(params);
-
     initialize_stencil(sim);
 
     allocate_distributions(sim);
-
     allocate_fields(sim);
-
-    allocate_matrices(sim);
 
     params->t = 0;
     params->t_output = 0;
@@ -50,32 +43,45 @@ int main(int argc, char **argv)
     
     initialize_fields(sim);
 
-#ifndef NO_NEMATICS
+    // Color gradient
     communicate_field(fields->phi, sim);
-    compute_chemical_potentials(sim);
-#endif
+    bc_extrapolate(fields->phi, sim);
+    communicate_field(fields->phi, sim);
+    evaluate_color_gradient(sim);
+    bc_contactangle(sim);
 
-#ifndef NO_NEMATICS
-    communicate_matrix(matrices->Q, sim);
-    compute_molecular_field(sim);
-#endif
+    zero_force(sim);
 
-#ifndef NO_NEMATICS
-    compute_nematic_stress(sim);
-#endif
+    // Generic forces
+    gravity_forces(sim);
+    external_forces(sim);
 
-#ifndef NO_NEMATICS
-    communicate_field(fields->mu_a, sim);
-    communicate_field(fields->mu_p, sim);
-    communicate_field(fields->rho_a, sim);
-    communicate_field(fields->rho_p, sim);
-    communicate_matrix(matrices->sigma_nem, sim);
-#endif
-    compute_preliminary_forces(sim);
-
-    compute_final_forces(sim);
+    // Continuum surface force 
+    communicate_field(fields->nx, sim);
+    communicate_field(fields->ny, sim);
+    communicate_field(fields->nz, sim);
+    bc_extrapolate(fields->nx, sim);
+    bc_extrapolate(fields->ny, sim);
+    bc_extrapolate(fields->nz, sim);
+    communicate_field(fields->nx, sim);
+    communicate_field(fields->ny, sim);
+    communicate_field(fields->nz, sim);
+    compute_continuum_surface_force(sim);
 
     initialize_distributions(sim);
+
+    // Q corrections for collision
+    compute_q_fields(sim);
+    communicate_field(fields->qx, sim);
+    communicate_field(fields->qy, sim);
+    communicate_field(fields->qz, sim);
+    bc_extrapolate(fields->qx, sim);
+    bc_extrapolate(fields->qy, sim);
+    bc_extrapolate(fields->qz, sim);
+    communicate_field(fields->qx, sim);
+    communicate_field(fields->qy, sim);
+    communicate_field(fields->qz, sim);
+    compute_Q_corrections(sim);
 
     MPI_Barrier(MPI_COMM_WORLD);
     double start_time = MPI_Wtime();
@@ -105,22 +111,13 @@ int main(int argc, char **argv)
             )
         }
 
-#ifndef NO_NEMATICS
-        TIME("> Evolving Q",
-            communicate_field(fields->u_a, sim);
-            communicate_field(fields->v_a, sim);
-            communicate_field(fields->w_a, sim);
-            evolve_Q(sim);
-        )
-#endif
-
         TIME("> Collision...",
             collide(sim);
         )
 
         TIME("> Communicate distributions...",
-            communicate_dist(dists->f2_a, sim);
-            communicate_dist(dists->f2_p, sim);
+            communicate_dist(dists->f2_RED, sim);
+            communicate_dist(dists->f2_BLUE, sim);
         )
 
         TIME("> Streaming...",
@@ -131,31 +128,45 @@ int main(int argc, char **argv)
         TIME("> Computing macroscopic fields...",
             extract_moments(sim);
 
-#ifndef NO_NEMATICS
+            // Color gradient
             communicate_field(fields->phi, sim);
-            compute_chemical_potentials(sim);
-#endif
+            bc_extrapolate(fields->phi, sim);
+            communicate_field(fields->phi, sim);
+            evaluate_color_gradient(sim);
+            // TODO: contact angle
 
-#ifndef NO_NEMATICS
-            communicate_matrix(matrices->Q, sim);
-            compute_molecular_field(sim);
-#endif
+            zero_force(sim);
 
-#ifndef NO_NEMATICS
-            compute_nematic_stress(sim);
-#endif
-    
-#ifndef NO_NEMATICS
-            communicate_field(fields->mu_a, sim);
-            communicate_field(fields->mu_p, sim);
-            communicate_field(fields->rho_a, sim);
-            communicate_field(fields->rho_p, sim);
-            communicate_matrix(matrices->sigma_nem, sim);
-#endif
-            compute_preliminary_forces(sim);
+            // Generic forces
+            gravity_forces(sim);
+            external_forces(sim);
 
-            compute_final_velocity(sim);
-            compute_final_forces(sim);
+            // Continuum surface force 
+            communicate_field(fields->nx, sim);
+            communicate_field(fields->ny, sim);
+            communicate_field(fields->nz, sim);
+            bc_extrapolate(fields->nx, sim);
+            bc_extrapolate(fields->ny, sim);
+            bc_extrapolate(fields->nz, sim);
+            communicate_field(fields->nx, sim);
+            communicate_field(fields->ny, sim);
+            communicate_field(fields->nz, sim);
+            compute_continuum_surface_force(sim);
+
+            update_final_velocity(sim);
+
+            // Q corrections for collision
+            compute_q_fields(sim);
+            communicate_field(fields->qx, sim);
+            communicate_field(fields->qy, sim);
+            communicate_field(fields->qz, sim);
+            bc_extrapolate(fields->qx, sim);
+            bc_extrapolate(fields->qy, sim);
+            bc_extrapolate(fields->qz, sim);
+            communicate_field(fields->qx, sim);
+            communicate_field(fields->qy, sim);
+            communicate_field(fields->qz, sim);
+            compute_Q_corrections(sim);
         )
 
         double duration_timestep = MPI_Wtime() - start_timestep;
